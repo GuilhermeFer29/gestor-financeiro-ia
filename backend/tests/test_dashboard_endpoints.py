@@ -151,3 +151,68 @@ async def test_recorrentes_crud(client, auth_headers):
 
     delete = await client.delete(f"/api/recorrentes/{regra_id}", headers=auth_headers)
     assert delete.status_code == 204
+
+
+# ===== Graficos do dashboard =====
+# Regressao: /graficos/evolucao-categoria quebrava com 500 em Postgres real
+# ("column must appear in the GROUP BY clause") porque func.date_trunc("month", ...)
+# era chamado 3x, gerando 3 bind params distintos -- o Postgres nao reconhece
+# date_trunc($1, col) e date_trunc($6, col) como a MESMA expressao.
+# Nenhum teste cobria os endpoints de grafico, por isso passou despercebido.
+
+
+@pytest.mark.parametrize(
+    "rota",
+    [
+        "/api/dashboard/graficos/por-categoria",
+        "/api/dashboard/graficos/top-fornecedores",
+        "/api/dashboard/graficos/comparativo-mes-anterior",
+        "/api/dashboard/graficos/evolucao-categoria",
+        "/api/dashboard/graficos/fluxo-caixa",
+    ],
+)
+async def test_graficos_dashboard_respondem_200(client, auth_headers, service_headers, rota):
+    """Todo endpoint de grafico deve responder 200 com dados reais no banco."""
+    hoje = date.today()
+    await client.post(
+        "/service/lancamentos",
+        json={
+            "tipo": "saida", "valor": "250.00", "data_competencia": str(hoje),
+            "data_pagamento": str(hoje), "fornecedor": "Fornecedor Grafico", "origem": "manual",
+        },
+        headers=service_headers,
+    )
+
+    resp = await client.get(rota, params={"periodo": "mes_atual"}, headers=auth_headers)
+    assert resp.status_code == 200, f"{rota} devolveu {resp.status_code}: {resp.text[:400]}"
+
+
+async def test_evolucao_categoria_agrupa_por_mes_e_categoria(client, auth_headers, service_headers, session):
+    """Valida o resultado do agrupamento, nao so o status 200."""
+    from app.models.category import Category
+
+    categoria = Category(nome="Transporte", cor="#2563EB", icone="car")
+    session.add(categoria)
+    await session.commit()
+    await session.refresh(categoria)
+
+    hoje = date.today()
+    for valor in ("100.00", "50.00"):
+        await client.post(
+            "/service/lancamentos",
+            json={
+                "tipo": "saida", "valor": valor, "data_competencia": str(hoje),
+                "categoria_id": categoria.id, "fornecedor": "Posto X", "origem": "manual",
+            },
+            headers=service_headers,
+        )
+
+    resp = await client.get(
+        "/api/dashboard/graficos/evolucao-categoria", params={"periodo": "mes_atual"}, headers=auth_headers
+    )
+    assert resp.status_code == 200, resp.text[:400]
+
+    linhas = [l for l in resp.json() if l["categoria_id"] == categoria.id]
+    assert len(linhas) == 1, "os 2 lancamentos do mesmo mes/categoria deviam virar UMA linha agregada"
+    assert float(linhas[0]["total"]) == 150.0
+    assert linhas[0]["categoria_nome"] == "Transporte"

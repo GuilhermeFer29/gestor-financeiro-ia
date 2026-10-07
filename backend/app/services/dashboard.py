@@ -4,7 +4,7 @@ from __future__ import annotations
 from datetime import date, timedelta
 from decimal import Decimal
 
-from sqlalchemy import func
+from sqlalchemy import func, literal
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -83,11 +83,17 @@ async def por_categoria(session: AsyncSession, *, inicio: date, fim: date) -> li
 
 async def evolucao_categoria(session: AsyncSession, *, inicio: date, fim: date) -> list[dict]:
     """Evolucao mensal de gasto por categoria dentro do periodo."""
+    # IMPORTANTE: a expressao date_trunc precisa ser UMA unica instancia reusada
+    # no SELECT, no GROUP BY e no ORDER BY. Chamar func.date_trunc("month", ...)
+    # tres vezes gera tres bind params distintos ($1, $6, $7) e o Postgres nao
+    # reconhece date_trunc($1, col) e date_trunc($6, col) como a mesma expressao
+    # -> "column must appear in the GROUP BY clause". Literal evita o bind param.
+    mes = func.date_trunc(literal("month"), Transaction.data_competencia)
     stmt = (
         select(
             Transaction.categoria_id,
             Category.nome,
-            func.date_trunc("month", Transaction.data_competencia),
+            mes,
             func.coalesce(func.sum(Transaction.valor), 0),
         )
         .join(Category, Category.id == Transaction.categoria_id, isouter=True)
@@ -96,8 +102,8 @@ async def evolucao_categoria(session: AsyncSession, *, inicio: date, fim: date) 
             Transaction.data_competencia >= inicio,
             Transaction.data_competencia <= fim,
         )
-        .group_by(Transaction.categoria_id, Category.nome, func.date_trunc("month", Transaction.data_competencia))
-        .order_by(func.date_trunc("month", Transaction.data_competencia).asc())
+        .group_by(Transaction.categoria_id, Category.nome, mes)
+        .order_by(mes.asc())
     )
     rows = (await session.exec(stmt)).all()
     return [
