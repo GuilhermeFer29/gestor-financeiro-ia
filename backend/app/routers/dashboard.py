@@ -76,25 +76,30 @@ async def grafico_entradas_saidas(periodo: str | None = None, session: AsyncSess
 
 @router.get("/graficos/fluxo-caixa")
 async def grafico_fluxo_caixa(periodo: str | None = None, session: AsyncSession = Depends(get_session)):
-    """Acumulado historico do periodo + projecao de 30 dias baseada em recorrentes e media historica."""
+    """Acumulado historico do periodo + projecao de 30 dias, como UMA serie continua.
+
+    Contrato (consumido pelo Recharts no dashboard): LISTA de
+    {data, acumulado, projetado}, com os pontos realizados (projetado=False)
+    antes dos projetados (projetado=True). Nao devolver objeto agrupado aqui --
+    o grafico faz .findIndex no retorno e quebra com um dict.
+    """
     inicio, fim = resolve_periodo(periodo)
     historico = await entradas_saidas_por_dia(session, inicio=inicio, fim=fim)
 
+    serie: list[dict] = []
     acumulado = Decimal("0")
-    historico_acumulado = []
     for item in historico:
         acumulado += item["entradas"] - item["saidas"]
-        historico_acumulado.append({**item, "acumulado": acumulado})
+        serie.append({"data": item["data"], "acumulado": acumulado, "projetado": False})
 
     projecao = await projecao_fluxo_caixa(session, dias=30)
     # encadeia a projecao a partir do acumulado historico ja calculado
     acumulado_base = acumulado
-    projecao_encadeada = []
     for item in projecao:
         acumulado_base += item["valor_projetado"]
-        projecao_encadeada.append({**item, "acumulado": acumulado_base})
+        serie.append({"data": item["data"], "acumulado": acumulado_base, "projetado": True})
 
-    return {"historico": historico_acumulado, "projecao": projecao_encadeada}
+    return serie
 
 
 @router.get("/graficos/por-categoria")
@@ -117,4 +122,17 @@ async def grafico_top_fornecedores(periodo: str | None = None, session: AsyncSes
 
 @router.get("/graficos/comparativo-mes-anterior")
 async def grafico_comparativo_mes_anterior(session: AsyncSession = Depends(get_session)):
-    return await comparativo_mes_anterior(session)
+    """Contrato: LISTA de {metrica, mes_atual, mes_anterior} -- uma linha por metrica.
+
+    O grafico de barras usa `metrica` como eixo X e as duas chaves como series;
+    um dict {mes_atual, mes_anterior} deixaria o grafico silenciosamente vazio.
+    """
+    totais = await comparativo_mes_anterior(session)
+    return [
+        {
+            "metrica": metrica,
+            "mes_atual": totais["mes_atual"][metrica],
+            "mes_anterior": totais["mes_anterior"][metrica],
+        }
+        for metrica in ("entradas", "saidas", "resultado")
+    ]

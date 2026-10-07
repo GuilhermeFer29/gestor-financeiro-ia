@@ -216,3 +216,71 @@ async def test_evolucao_categoria_agrupa_por_mes_e_categoria(client, auth_header
     assert len(linhas) == 1, "os 2 lancamentos do mesmo mes/categoria deviam virar UMA linha agregada"
     assert float(linhas[0]["total"]) == 150.0
     assert linhas[0]["categoria_nome"] == "Transporte"
+
+
+# ===== Contrato: formato que o frontend consome =====
+# O dashboard React quebrou em producao com "TypeError: t.findIndex is not a
+# function" porque /graficos/fluxo-caixa devolvia {historico, projecao} (objeto)
+# e o Recharts esperava uma LISTA. O mesmo valia para comparativo-mes-anterior,
+# que devolvia {mes_atual, mes_anterior} e deixava o grafico silenciosamente
+# vazio. Status 200 nao prova nada: estes testes travam o FORMATO.
+
+
+async def test_fluxo_caixa_retorna_lista_de_pontos_com_flag_projetado(client, auth_headers, service_headers):
+    """Contrato: lista de {data, acumulado, projetado}, historico antes da projecao."""
+    hoje = date.today()
+    await client.post(
+        "/service/lancamentos",
+        json={
+            "tipo": "entrada", "valor": "500.00", "data_competencia": str(hoje),
+            "data_pagamento": str(hoje), "origem": "manual",
+        },
+        headers=service_headers,
+    )
+
+    resp = await client.get(
+        "/api/dashboard/graficos/fluxo-caixa", params={"periodo": "mes_atual"}, headers=auth_headers
+    )
+    assert resp.status_code == 200, resp.text[:400]
+
+    corpo = resp.json()
+    assert isinstance(corpo, list), f"esperava lista (Recharts faz .findIndex), veio {type(corpo).__name__}"
+    assert corpo, "deveria ter ao menos o ponto historico do lancamento criado"
+
+    for ponto in corpo:
+        assert set(ponto) >= {"data", "acumulado", "projetado"}, f"ponto fora do contrato: {ponto}"
+        assert isinstance(ponto["projetado"], bool)
+
+    # historico (projetado=False) vem antes da projecao (projetado=True)
+    flags = [p["projetado"] for p in corpo]
+    assert flags == sorted(flags), "pontos projetados devem vir DEPOIS dos realizados"
+    assert any(f is False for f in flags), "deveria haver ponto realizado"
+    assert any(f is True for f in flags), "deveria haver projecao de 30 dias"
+
+
+async def test_comparativo_mes_anterior_retorna_lista_de_metricas(client, auth_headers, service_headers):
+    """Contrato: lista de {metrica, mes_atual, mes_anterior} -- uma linha por metrica."""
+    hoje = date.today()
+    await client.post(
+        "/service/lancamentos",
+        json={
+            "tipo": "entrada", "valor": "300.00", "data_competencia": str(hoje),
+            "data_pagamento": str(hoje), "origem": "manual",
+        },
+        headers=service_headers,
+    )
+
+    resp = await client.get("/api/dashboard/graficos/comparativo-mes-anterior", headers=auth_headers)
+    assert resp.status_code == 200, resp.text[:400]
+
+    corpo = resp.json()
+    assert isinstance(corpo, list), f"esperava lista, veio {type(corpo).__name__}"
+
+    metricas = {linha["metrica"] for linha in corpo}
+    assert metricas == {"entradas", "saidas", "resultado"}, f"metricas inesperadas: {metricas}"
+
+    for linha in corpo:
+        assert set(linha) >= {"metrica", "mes_atual", "mes_anterior"}, f"linha fora do contrato: {linha}"
+
+    entradas = next(l for l in corpo if l["metrica"] == "entradas")
+    assert float(entradas["mes_atual"]) == 300.0

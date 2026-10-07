@@ -1,0 +1,24 @@
+# Serve o build estatico do dashboard (SPA React).
+#
+# `try_files {path} /index.html` e OBRIGATORIO: as rotas do React Router
+# (/dashboard, /transacoes, /ajustes/categorias...) NAO sao arquivos no disco.
+# Sem isso, acessar a URL direto ou dar F5 em qualquer rota devolve 404 --
+# so a raiz "/" funcionaria.
+:80 {
+	root * /srv
+
+	# Assets com hash no nome (index-ABC123.js) podem ter cache longo e imutavel:
+	# qualquer mudanca gera um nome novo.
+	@hashed path_regexp ^/assets/.+\.[a-f0-9]{8,}\.(js|css|woff2?|png|svg|jpg|webp)$
+	header @hashed Cache-Control "public, max-age=31536000, immutable"
+
+	# index.html NUNCA pode ser cacheado: e ele que aponta para o bundle novo
+	# depois de cada deploy. Com cache, o navegador fica preso na versao antiga.
+	@html path /index.html /
+	header @html Cache-Control "no-cache, must-revalidate"
+
+	try_files {path} /index.html
+	file_server
+
+	encode gzip
+}
