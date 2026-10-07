@@ -188,7 +188,11 @@ async def test_graficos_dashboard_respondem_200(client, auth_headers, service_he
 
 
 async def test_evolucao_categoria_agrupa_por_mes_e_categoria(client, auth_headers, service_headers, session):
-    """Valida o resultado do agrupamento, nao so o status 200."""
+    """Dois lancamentos do mesmo mes+categoria somam num unico valor.
+
+    (O formato WIDE em si esta coberto por
+    test_evolucao_categoria_vem_pivotada_uma_linha_por_periodo.)
+    """
     from app.models.category import Category
 
     categoria = Category(nome="Transporte", cor="#2563EB", icone="car")
@@ -212,10 +216,9 @@ async def test_evolucao_categoria_agrupa_por_mes_e_categoria(client, auth_header
     )
     assert resp.status_code == 200, resp.text[:400]
 
-    linhas = [l for l in resp.json() if l["categoria_id"] == categoria.id]
-    assert len(linhas) == 1, "os 2 lancamentos do mesmo mes/categoria deviam virar UMA linha agregada"
-    assert float(linhas[0]["total"]) == 150.0
-    assert linhas[0]["categoria_nome"] == "Transporte"
+    corpo = resp.json()
+    assert len(corpo) == 1, "os 2 lancamentos sao do mesmo mes -> UMA linha"
+    assert float(corpo[0]["Transporte"]) == 150.0
 
 
 # ===== Contrato: formato que o frontend consome =====
@@ -284,3 +287,101 @@ async def test_comparativo_mes_anterior_retorna_lista_de_metricas(client, auth_h
 
     entradas = next(l for l in corpo if l["metrica"] == "entradas")
     assert float(entradas["mes_atual"]) == 300.0
+
+
+async def test_entradas_saidas_usa_chave_periodo_no_eixo_x(client, auth_headers, service_headers):
+    """Contrato: o componente usa dataKey='periodo'. Mandar 'data' deixa o eixo X vazio."""
+    hoje = date.today()
+    await client.post(
+        "/service/lancamentos",
+        json={"tipo": "entrada", "valor": "120.00", "data_competencia": str(hoje), "origem": "manual"},
+        headers=service_headers,
+    )
+
+    resp = await client.get(
+        "/api/dashboard/graficos/entradas-saidas", params={"periodo": "mes_atual"}, headers=auth_headers
+    )
+    assert resp.status_code == 200, resp.text[:400]
+
+    corpo = resp.json()
+    assert isinstance(corpo, list) and corpo
+    for ponto in corpo:
+        assert set(ponto) >= {"periodo", "entradas", "saidas"}, f"ponto fora do contrato: {ponto}"
+
+
+async def test_evolucao_categoria_vem_pivotada_uma_linha_por_periodo(
+    client, auth_headers, service_headers, session
+):
+    """Contrato: formato WIDE -- {periodo, '<nome da categoria>': total}.
+
+    O componente faz Object.keys(linha) e cria uma barra para cada chave != 'periodo'.
+    No formato longo ({categoria_id, categoria_nome, mes, total}) ele criaria barras
+    chamadas 'categoria_id', 'categoria_nome' e 'total'.
+    """
+    from app.models.category import Category
+
+    transporte = Category(nome="Transporte", cor="#2563EB", icone="car")
+    alimentacao = Category(nome="Alimentacao", cor="#F59E0B", icone="utensils")
+    session.add(transporte)
+    session.add(alimentacao)
+    await session.commit()
+    await session.refresh(transporte)
+    await session.refresh(alimentacao)
+
+    hoje = date.today()
+    for cat_id, valor in ((transporte.id, "100.00"), (transporte.id, "50.00"), (alimentacao.id, "80.00")):
+        await client.post(
+            "/service/lancamentos",
+            json={
+                "tipo": "saida", "valor": valor, "data_competencia": str(hoje),
+                "categoria_id": cat_id, "origem": "manual",
+            },
+            headers=service_headers,
+        )
+
+    resp = await client.get(
+        "/api/dashboard/graficos/evolucao-categoria", params={"periodo": "mes_atual"}, headers=auth_headers
+    )
+    assert resp.status_code == 200, resp.text[:400]
+
+    corpo = resp.json()
+    assert isinstance(corpo, list) and corpo
+    assert len(corpo) == 1, "os lancamentos sao todos do mesmo mes -> UMA linha"
+
+    linha = corpo[0]
+    assert "periodo" in linha, f"faltou a chave 'periodo' (eixo X): {linha}"
+    # nenhuma chave de formato longo pode vazar -- viraria barra no grafico
+    assert not {"categoria_id", "categoria_nome", "total", "mes"} & set(linha), (
+        f"formato longo vazou para o grafico: {linha}"
+    )
+    assert float(linha["Transporte"]) == 150.0, "os 2 lancamentos de Transporte deviam somar"
+    assert float(linha["Alimentacao"]) == 80.0
+
+
+async def test_por_categoria_inclui_cor_da_categoria(client, auth_headers, service_headers, session):
+    """O grafico de pizza usa entry.cor; sem isso cai no fallback e ignora a cor configurada."""
+    from app.models.category import Category
+
+    categoria = Category(nome="Marketing", cor="#EC4899", icone="megaphone")
+    session.add(categoria)
+    await session.commit()
+    await session.refresh(categoria)
+
+    hoje = date.today()
+    await client.post(
+        "/service/lancamentos",
+        json={
+            "tipo": "saida", "valor": "200.00", "data_competencia": str(hoje),
+            "categoria_id": categoria.id, "origem": "manual",
+        },
+        headers=service_headers,
+    )
+
+    resp = await client.get(
+        "/api/dashboard/graficos/por-categoria", params={"periodo": "mes_atual"}, headers=auth_headers
+    )
+    assert resp.status_code == 200, resp.text[:400]
+
+    fatia = next(f for f in resp.json() if f["categoria_nome"] == "Marketing")
+    assert set(fatia) >= {"categoria_nome", "total", "cor"}, f"fatia fora do contrato: {fatia}"
+    assert fatia["cor"] == "#EC4899"

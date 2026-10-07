@@ -163,11 +163,17 @@ export interface DashboardFiltros {
 }
 
 // ===== Dashboard: graficos =====
-// fluxo-caixa e por-categoria seguem EXATAMENTE o formato citado no contrato.
-// entradas-saidas, evolucao-categoria, top-fornecedores e
-// comparativo-mes-anterior nao tiveram o shape de resposta especificado no
-// contrato -- os formatos abaixo sao a nossa suposicao (documentada) para
-// alimentar os componentes Recharts; ajustar caso o backend real divirja.
+// VERIFICADO contra o backend real (backend/app/routers/dashboard.py) e travado
+// por testes de contrato em backend/tests/test_dashboard_endpoints.py.
+//
+// Estes tipos NAO sao suposicao: 5 dos 7 endpoints ja divergiram do que o
+// frontend assumia e quebraram o dashboard em producao (o pior:
+// "TypeError: t.findIndex is not a function", quando fluxo-caixa devolvia um
+// objeto e o Recharts esperava lista). O typecheck nao protege aqui -- apiFetch
+// faz cast sem validar o shape em runtime.
+//
+// Ao mudar qualquer tipo abaixo, mude o teste de contrato correspondente no
+// backend na MESMA alteracao, nunca so aqui.
 
 export interface EntradasSaidasPonto {
   periodo: string

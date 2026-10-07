@@ -90,7 +90,9 @@ async def grafico_fluxo_caixa(periodo: str | None = None, session: AsyncSession 
     acumulado = Decimal("0")
     for item in historico:
         acumulado += item["entradas"] - item["saidas"]
-        serie.append({"data": item["data"], "acumulado": acumulado, "projetado": False})
+        # entradas_saidas_por_dia devolve a chave como 'periodo'; aqui o contrato
+        # do grafico de linha e 'data' (eixo X formatado como data).
+        serie.append({"data": item["periodo"], "acumulado": acumulado, "projetado": False})
 
     projecao = await projecao_fluxo_caixa(session, dias=30)
     # encadeia a projecao a partir do acumulado historico ja calculado
@@ -110,8 +112,25 @@ async def grafico_por_categoria(periodo: str | None = None, session: AsyncSessio
 
 @router.get("/graficos/evolucao-categoria")
 async def grafico_evolucao_categoria(periodo: str | None = None, session: AsyncSession = Depends(get_session)):
+    """Contrato: formato WIDE -- uma linha por periodo, uma chave por categoria.
+
+        [{"periodo": "2026-10", "Transporte": 150.0, "Alimentacao": 80.0}]
+
+    O grafico de barras empilhadas faz Object.keys(linha) e cria uma barra para
+    cada chave != 'periodo'. Devolver o formato longo (uma linha por
+    categoria/mes) faria aparecerem barras chamadas 'categoria_id' e 'total'.
+    """
     inicio, fim = resolve_periodo(periodo)
-    return await evolucao_categoria(session, inicio=inicio, fim=fim)
+    linhas = await evolucao_categoria(session, inicio=inicio, fim=fim)
+
+    por_periodo: dict[str, dict] = {}
+    for linha in linhas:
+        chave = linha["mes"].strftime("%Y-%m")
+        bucket = por_periodo.setdefault(chave, {"periodo": chave})
+        nome = linha["categoria_nome"] or "Sem categoria"
+        bucket[nome] = bucket.get(nome, Decimal("0")) + linha["total"]
+
+    return [por_periodo[k] for k in sorted(por_periodo)]
 
 
 @router.get("/graficos/top-fornecedores")

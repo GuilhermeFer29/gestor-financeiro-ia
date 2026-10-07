@@ -57,27 +57,34 @@ async def entradas_saidas_por_dia(session: AsyncSession, *, inicio: date, fim: d
         bucket[chave] += Decimal(total)
 
     return [
-        {"data": dia, "entradas": valores["entradas"], "saidas": valores["saidas"]}
+        {"periodo": dia, "entradas": valores["entradas"], "saidas": valores["saidas"]}
         for dia, valores in sorted(por_dia.items())
     ]
 
 
 async def por_categoria(session: AsyncSession, *, inicio: date, fim: date) -> list[dict]:
     stmt = (
-        select(Transaction.categoria_id, Category.nome, func.coalesce(func.sum(Transaction.valor), 0))
+        select(
+            Transaction.categoria_id,
+            Category.nome,
+            Category.cor,
+            func.coalesce(func.sum(Transaction.valor), 0),
+        )
         .join(Category, Category.id == Transaction.categoria_id, isouter=True)
         .where(
             Transaction.tipo == TipoTransacao.saida,
             Transaction.data_competencia >= inicio,
             Transaction.data_competencia <= fim,
         )
-        .group_by(Transaction.categoria_id, Category.nome)
+        .group_by(Transaction.categoria_id, Category.nome, Category.cor)
         .order_by(func.sum(Transaction.valor).desc())
     )
     rows = (await session.exec(stmt)).all()
+    # 'cor' alimenta o <Cell fill> do grafico de pizza -- sem ela o dashboard
+    # cai numa paleta generica e ignora a cor configurada na categoria.
     return [
-        {"categoria_id": categoria_id, "categoria_nome": nome, "total": Decimal(total)}
-        for categoria_id, nome, total in rows
+        {"categoria_id": categoria_id, "categoria_nome": nome, "cor": cor, "total": Decimal(total)}
+        for categoria_id, nome, cor, total in rows
     ]
 
 
