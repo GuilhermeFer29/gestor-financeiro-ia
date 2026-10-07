@@ -1,0 +1,27 @@
+# Proxy publico unico do Gestor Financeiro IA.
+#
+# Expoe SOMENTE:
+#   - /          -> frontend estatico (dashboard React, com fallback de SPA)
+#   - /auth/*    -> API (login/refresh do dashboard)
+#   - /api/*     -> API (dashboard autenticado por JWT)
+#
+# NUNCA expoe /service/* aqui de proposito -- esses endpoints sao so para o
+# Hermes (servidor MCP), que fala com 'api:8000' DIRETO dentro da rede interna
+# do compose, sem passar por este proxy. Nao adicione uma rota /service/* a
+# este arquivo.
+
+:80 {
+	handle /auth/* {
+		reverse_proxy api:8000
+	}
+
+	handle /api/* {
+		reverse_proxy api:8000
+	}
+
+	handle {
+		reverse_proxy frontend:80
+	}
+
+	encode gzip
+}

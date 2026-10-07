@@ -1,0 +1,79 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: gestor-fin-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: gestor
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env}
+      POSTGRES_DB: gestor_financeiro
+    volumes:
+      - gestor-fin-pgdata:/var/lib/postgresql/data
+    networks:
+      - gestor-fin-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U gestor -d gestor_financeiro"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    # Sem 'ports': so acessivel de dentro da rede interna do compose.
+
+  api:
+    build:
+      context: ./backend
+    container_name: gestor-fin-api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+asyncpg://gestor:${POSTGRES_PASSWORD:?}@postgres:5432/gestor_financeiro
+      JWT_SECRET: ${JWT_SECRET:?defina JWT_SECRET no .env (32+ bytes aleatorios)}
+      JWT_ALGORITHM: HS256
+      JWT_ACCESS_EXPIRE_MINUTES: "30"
+      JWT_REFRESH_EXPIRE_DAYS: "7"
+      SERVICE_TOKEN: ${SERVICE_TOKEN:?defina SERVICE_TOKEN no .env (32+ bytes aleatorios)}
+      ATTACHMENTS_DIR: /data/attachments
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
+      DISABLE_SCHEDULER: "false"
+    volumes:
+      - gestor-fin-attachments:/data/attachments
+    networks:
+      - gestor-fin-net
+    # Porta publicada SOMENTE em loopback: o MCP server do Hermes roda no
+    # HOST (fora deste compose) e precisa alcancar /service/* diretamente --
+    # o proxy (Caddy) bloqueia essa rota de proposito. 127.0.0.1 nunca expoe
+    # isso para a rede local; so processos do proprio host chegam aqui.
+    ports:
+      - "127.0.0.1:8000:8000"
+
+  frontend:
+    build:
+      context: ./frontend
+    container_name: gestor-fin-frontend
+    restart: unless-stopped
+    networks:
+      - gestor-fin-net
+    # Sem 'ports': so o proxy fala com ele, dentro da rede interna.
+
+  proxy:
+    image: caddy:2-alpine
+    container_name: gestor-fin-proxy
+    restart: unless-stopped
+    depends_on:
+      - api
+      - frontend
+    ports:
+      - "127.0.0.1:5556:80"
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+    networks:
+      - gestor-fin-net
+
+networks:
+  gestor-fin-net:
+    driver: bridge
+
+volumes:
+  gestor-fin-pgdata:
+  gestor-fin-attachments:
