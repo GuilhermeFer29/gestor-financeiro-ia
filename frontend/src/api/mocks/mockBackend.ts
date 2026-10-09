@@ -192,9 +192,9 @@ export async function exportTransacoesCsvMock(filtros: TransacaoFiltros): Promis
   if (filtros.inicio || filtros.fim) {
     resultado = resultado.filter((t) => dentroDoPeriodo(t.data_competencia, filtros.inicio, filtros.fim))
   }
-  const cabecalho = ['id', 'descricao', 'tipo', 'valor', 'categoria', 'fornecedor', 'forma_pagamento', 'status', 'data_competencia', 'data_pagamento', 'data_vencimento']
+  const cabecalho = ['id', 'descricao', 'tipo', 'valor', 'categoria', 'fornecedor', 'forma_pagamento', 'status', 'data_competencia', 'data_pagamento', 'vencimento']
   const linhas = resultado.map((t) =>
-    [t.id, t.descricao, t.tipo, t.valor.toFixed(2), categoriaNome(t.categoria_id), t.fornecedor, t.forma_pagamento, t.status, t.data_competencia, t.data_pagamento ?? '', t.data_vencimento ?? '']
+    [t.id, t.descricao, t.tipo, t.valor.toFixed(2), categoriaNome(t.categoria_id), t.fornecedor, t.forma_pagamento, t.status, t.data_competencia, t.data_pagamento ?? '', t.vencimento ?? '']
       .map((campo) => `"${String(campo).replace(/"/g, '""')}"`)
       .join(','),
   )
@@ -310,7 +310,7 @@ export async function getResumoMock(filtros: DashboardFiltros): Promise<Dashboar
   const em7diasISO = em7dias.toISOString().slice(0, 10)
 
   const aPagar7d = transacoesDb
-    .filter((t) => t.tipo === 'saida' && t.status !== 'pago' && t.data_vencimento && t.data_vencimento >= hoje && t.data_vencimento <= em7diasISO)
+    .filter((t) => t.tipo === 'saida' && t.status !== 'pago' && t.vencimento && t.vencimento >= hoje && t.vencimento <= em7diasISO)
     .reduce((s, t) => s + t.valor, 0)
 
   const atrasados = transacoesDb.filter((t) => t.status === 'atrasado')

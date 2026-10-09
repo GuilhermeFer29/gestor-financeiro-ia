@@ -58,7 +58,12 @@ export interface Transacao {
   /** ISO 8601 (yyyy-mm-dd) */
   data_competencia: string
   data_pagamento?: string | null
-  data_vencimento?: string | null
+  /**
+   * ATENCAO: a chave e 'vencimento', igual ao backend (TransactionRead).
+   * Ja foi 'data_vencimento' aqui e a coluna Vencimento do dashboard ficava
+   * toda como '--' mesmo com lancamentos tendo vencimento no banco.
+   */
+  vencimento?: string | null
   anexo_url?: string | null
   observacao?: string | null
   criado_em?: string

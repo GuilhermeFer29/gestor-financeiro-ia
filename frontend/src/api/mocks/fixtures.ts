@@ -141,7 +141,7 @@ function gerarTransacoes(qtd: number): Transacao[] {
       status,
       data_competencia: toISODate(dataCompetencia),
       data_pagamento: dataPagamento,
-      data_vencimento: toISODate(dataVencimento),
+      vencimento: toISODate(dataVencimento),
       anexo_url: temAnexo
         ? buildReceiptDataUrl({ descricao, valor, fornecedor, data: toISODate(dataVencimento) })
         : null,

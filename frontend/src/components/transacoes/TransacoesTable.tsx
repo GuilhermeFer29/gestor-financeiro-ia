@@ -15,9 +15,9 @@ import { SortableHeader } from './SortableHeader'
 import { Pagination } from './Pagination'
 import { AnexoButton } from './AnexoButton'
 import { EditableDateCell, EditableNumberCell, EditableSelectCell, EditableTextCell } from './EditableCells'
-import { OPCOES_FORMA_PAGAMENTO, OPCOES_STATUS, OPCOES_TIPO } from '@/lib/constants'
+import { OPCOES_FORMA_PAGAMENTO, OPCOES_STATUS, OPCOES_TIPO, LABEL_STATUS, EXPLICACAO_STATUS } from '@/lib/constants'
 import { formatDate } from '@/lib/format'
-import type { Transacao } from '@/types'
+import type { StatusTransacao, Transacao } from '@/types'
 
 export function TransacoesTable() {
   const { filtros, setFiltro, setPage, setOrdenacao } = useTransacoesFiltersStore()
@@ -37,6 +37,51 @@ export function TransacoesTable() {
       {
         onSuccess: () => pushToast('Lançamento atualizado', 'success'),
         onError: () => pushToast('Erro ao salvar alteração', 'error'),
+        onSettled: () => setIdSalvando(null),
+      },
+    )
+  }
+
+  /**
+   * Traduz a escolha de status em DATAS -- o backend nunca aceita 'status' no
+   * payload (ele e sempre derivado de data_pagamento/vencimento). Mandar
+   * {status: 'pago'} fazia o Pydantic descartar o campo em silencio: a API
+   * respondia 200 com o status antigo e a UI dizia "atualizado" sem atualizar.
+   *
+   *   pago     -> data_pagamento = hoje
+   *   pendente -> data_pagamento = null
+   *   atrasado -> data_pagamento = null (o vencimento no passado faz o resto)
+   *
+   * O toast reporta o status REAL devolvido pela API, nao o escolhido, para que
+   * uma divergencia volte a ser visivel em vez de silenciosa.
+   */
+  function salvarStatus(transacao: Transacao, novoStatus: StatusTransacao) {
+    const hojeISO = new Date().toLocaleDateString('en-CA') // yyyy-mm-dd no fuso local
+    const patch: Partial<Transacao> =
+      novoStatus === 'pago' ? { data_pagamento: hojeISO } : { data_pagamento: null }
+
+    setIdSalvando(transacao.id)
+    updateMutation.mutate(
+      { id: transacao.id, patch },
+      {
+        onSuccess: (atualizada) => {
+          if (atualizada.status === novoStatus) {
+            pushToast(
+              novoStatus === 'pago'
+                ? `Marcado como pago em ${formatDate(hojeISO)}`
+                : `Marcado como ${LABEL_STATUS[novoStatus]}`,
+              'success',
+            )
+          } else {
+            // Acontece de verdade: pedir 'pendente' num lancamento vencido
+            // resulta em 'atrasado'. Avisar em vez de fingir que deu certo.
+            pushToast(
+              `Ficou "${LABEL_STATUS[atualizada.status]}": ${EXPLICACAO_STATUS[atualizada.status]}`,
+              'info',
+            )
+          }
+        },
+        onError: () => pushToast('Erro ao alterar status', 'error'),
         onSettled: () => setIdSalvando(null),
       },
     )
@@ -141,7 +186,7 @@ export function TransacoesTable() {
                   <SortableHeader label="Forma pgto" campo="forma_pagamento" ordenarPor={filtros.ordenar_por} ordem={filtros.ordem} onSort={(c) => setOrdenacao(c as keyof Transacao)} />
                   <SortableHeader label="Status" campo="status" ordenarPor={filtros.ordenar_por} ordem={filtros.ordem} onSort={(c) => setOrdenacao(c as keyof Transacao)} />
                   <SortableHeader label="Competência" campo="data_competencia" ordenarPor={filtros.ordenar_por} ordem={filtros.ordem} onSort={(c) => setOrdenacao(c as keyof Transacao)} />
-                  <SortableHeader label="Vencimento" campo="data_vencimento" ordenarPor={filtros.ordenar_por} ordem={filtros.ordem} onSort={(c) => setOrdenacao(c as keyof Transacao)} />
+                  <SortableHeader label="Vencimento" campo="vencimento" ordenarPor={filtros.ordenar_por} ordem={filtros.ordem} onSort={(c) => setOrdenacao(c as keyof Transacao)} />
                   <SortableHeader label="Pagamento" campo="data_pagamento" ordenarPor={filtros.ordenar_por} ordem={filtros.ordem} onSort={(c) => setOrdenacao(c as keyof Transacao)} />
                   <th className="px-3 py-2.5 text-left text-xs font-semibold text-gray-500 dark:text-gray-400">Anexo</th>
                   <th className="px-3 py-2.5 text-right text-xs font-semibold text-gray-500 dark:text-gray-400">Ações</th>
@@ -189,7 +234,7 @@ export function TransacoesTable() {
                         value={t.status}
                         options={OPCOES_STATUS}
                         saving={idSalvando === t.id}
-                        onSave={(v) => salvarCampo(t, { status: v })}
+                        onSave={(v) => salvarStatus(t, v)}
                         renderValue={(v) => <StatusBadge status={v} />}
                       />
                     </td>
@@ -197,7 +242,7 @@ export function TransacoesTable() {
                       <EditableDateCell value={t.data_competencia} saving={idSalvando === t.id} onSave={(v) => salvarCampo(t, { data_competencia: v })} />
                     </td>
                     <td className="px-1 py-1">
-                      <EditableDateCell value={t.data_vencimento} saving={idSalvando === t.id} onSave={(v) => salvarCampo(t, { data_vencimento: v })} />
+                      <EditableDateCell value={t.vencimento} saving={idSalvando === t.id} onSave={(v) => salvarCampo(t, { vencimento: v })} />
                     </td>
                     <td className="whitespace-nowrap px-3 py-2 text-xs text-gray-500 dark:text-gray-400">{formatDate(t.data_pagamento)}</td>
                     <td className="whitespace-nowrap px-3 py-2">

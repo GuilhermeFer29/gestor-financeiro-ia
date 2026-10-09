@@ -11,6 +11,19 @@ export const OPCOES_STATUS: { value: StatusTransacao; label: string }[] = [
   { value: 'atrasado', label: 'Atrasado' },
 ]
 
+export const LABEL_STATUS: Record<StatusTransacao, string> = {
+  pago: 'Pago',
+  pendente: 'Pendente',
+  atrasado: 'Atrasado',
+}
+
+/** Usado quando a API devolve um status diferente do escolhido -- explica por que. */
+export const EXPLICACAO_STATUS: Record<StatusTransacao, string> = {
+  pago: 'tem data de pagamento preenchida',
+  pendente: 'sem pagamento e dentro do prazo',
+  atrasado: 'sem pagamento e com vencimento no passado',
+}
+
 export const OPCOES_FORMA_PAGAMENTO: { value: string; label: string }[] = [
   { value: 'Pix', label: 'Pix' },
   { value: 'Boleto', label: 'Boleto' },
