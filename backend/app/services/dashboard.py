@@ -12,20 +12,32 @@ from app.models.category import Category
 from app.models.transaction import StatusTransacao, Transaction, TipoTransacao
 
 
+def _ultimo_dia_do_mes(d: date) -> date:
+    """Ultimo dia do mes de `d`, sem depender de calendar.monthrange."""
+    primeiro_do_proximo = (d.replace(day=28) + timedelta(days=4)).replace(day=1)
+    return primeiro_do_proximo - timedelta(days=1)
+
+
 def resolve_periodo(periodo: str | None, hoje: date | None = None) -> tuple[date, date]:
     """Resolve a string `periodo` em (inicio, fim).
 
     Formatos aceitos: "Nd" (N dias atras ate hoje, ex "30d"), "Nm" (N meses,
     aproximados em blocos de 30 dias), "mes_atual", "ano_atual", ou
     "YYYY-MM-DD,YYYY-MM-DD" (intervalo explicito). Default: "30d".
+
+    IMPORTANTE: "mes_atual" e "ano_atual" vao ate o FIM do periodo, nao ate
+    hoje. Lancamento com data_competencia no futuro do mes corrente (salario
+    do dia 10 visto no dia 9) precisa entrar no total -- senao o card do
+    dashboard diverge da tabela de lancamentos, que mostra o mes inteiro.
+    As janelas moveis ("30d", "90d") continuam terminando hoje, de proposito.
     """
     hoje = hoje or date.today()
     periodo = (periodo or "30d").strip().lower()
 
     if periodo == "mes_atual":
-        return hoje.replace(day=1), hoje
+        return hoje.replace(day=1), _ultimo_dia_do_mes(hoje)
     if periodo == "ano_atual":
-        return hoje.replace(month=1, day=1), hoje
+        return hoje.replace(month=1, day=1), hoje.replace(month=12, day=31)
     if "," in periodo:
         ini_s, fim_s = periodo.split(",", 1)
         return date.fromisoformat(ini_s.strip()), date.fromisoformat(fim_s.strip())

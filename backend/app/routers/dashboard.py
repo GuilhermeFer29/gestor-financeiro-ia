@@ -25,13 +25,51 @@ from app.services.transactions import calcular_saldo, resumo_periodo
 router = APIRouter(prefix="/api/dashboard", tags=["dashboard"], dependencies=[Depends(get_current_user)])
 
 
+def janela_periodo(
+    periodo: str | None = None,
+    inicio: date | None = None,
+    fim: date | None = None,
+    padrao: str = "30d",
+) -> tuple[date, date]:
+    """Resolve a janela (inicio, fim) a partir dos filtros globais do dashboard.
+
+    O seletor do frontend manda `periodo=livre` junto com `inicio` e `fim`
+    separados. 'livre' nao e um vocabulario que resolve_periodo conhece: sem
+    este tratamento ele caia no default de 30 dias e IGNORAVA as datas
+    escolhidas, sem erro nenhum -- o usuario escolhia marco e via os ultimos
+    30 dias.
+    """
+    if inicio and fim:
+        return inicio, fim
+    if (periodo or "").strip().lower() == "livre":
+        # 'livre' sem as duas datas nao da para resolver; cai no padrao do endpoint.
+        periodo = None
+    return resolve_periodo(periodo or padrao)
+
+
 @router.get("/resumo", response_model=DashboardResumoResponse)
-async def dashboard_resumo(session: AsyncSession = Depends(get_session)) -> DashboardResumoResponse:
+async def dashboard_resumo(
+    periodo: str | None = None,
+    inicio: date | None = None,
+    fim: date | None = None,
+    session: AsyncSession = Depends(get_session),
+) -> DashboardResumoResponse:
+    """Cards do topo do dashboard.
+
+    Aceita `periodo` (mesmo vocabulario dos graficos: "mes_atual", "30d",
+    "YYYY-MM-DD,YYYY-MM-DD"...). Antes o endpoint NAO declarava esse parametro:
+    o frontend mandava ?periodo=... e o FastAPI descartava em silencio, entao
+    trocar o filtro do topo nao mexia nos cards.
+
+    Default "mes_atual" (e nao "30d" como nos graficos) porque os cards sempre
+    representaram o mes corrente -- manter isso evita mudar o numero que o
+    usuario ve ao abrir a pagina.
+    """
     hoje = date.today()
     saldo = await calcular_saldo(session)
 
-    inicio_mes = hoje.replace(day=1)
-    resumo = await resumo_periodo(session, inicio=inicio_mes, fim=hoje)
+    inicio, fim = janela_periodo(periodo, inicio, fim, padrao="mes_atual")
+    resumo = await resumo_periodo(session, inicio=inicio, fim=fim)
 
     limite_vencer = hoje + timedelta(days=7)
     stmt_a_pagar = select(func.coalesce(func.sum(Transaction.valor), 0)).where(
@@ -69,13 +107,23 @@ async def dashboard_resumo(session: AsyncSession = Depends(get_session)) -> Dash
 
 
 @router.get("/graficos/entradas-saidas")
-async def grafico_entradas_saidas(periodo: str | None = None, session: AsyncSession = Depends(get_session)):
-    inicio, fim = resolve_periodo(periodo)
+async def grafico_entradas_saidas(
+    periodo: str | None = None,
+    inicio: date | None = None,
+    fim: date | None = None,
+    session: AsyncSession = Depends(get_session),
+):
+    inicio, fim = janela_periodo(periodo, inicio, fim)
     return await entradas_saidas_por_dia(session, inicio=inicio, fim=fim)
 
 
 @router.get("/graficos/fluxo-caixa")
-async def grafico_fluxo_caixa(periodo: str | None = None, session: AsyncSession = Depends(get_session)):
+async def grafico_fluxo_caixa(
+    periodo: str | None = None,
+    inicio: date | None = None,
+    fim: date | None = None,
+    session: AsyncSession = Depends(get_session),
+):
     """Acumulado historico do periodo + projecao de 30 dias, como UMA serie continua.
 
     Contrato (consumido pelo Recharts no dashboard): LISTA de
@@ -83,7 +131,7 @@ async def grafico_fluxo_caixa(periodo: str | None = None, session: AsyncSession 
     antes dos projetados (projetado=True). Nao devolver objeto agrupado aqui --
     o grafico faz .findIndex no retorno e quebra com um dict.
     """
-    inicio, fim = resolve_periodo(periodo)
+    inicio, fim = janela_periodo(periodo, inicio, fim)
     historico = await entradas_saidas_por_dia(session, inicio=inicio, fim=fim)
 
     serie: list[dict] = []
@@ -105,13 +153,23 @@ async def grafico_fluxo_caixa(periodo: str | None = None, session: AsyncSession 
 
 
 @router.get("/graficos/por-categoria")
-async def grafico_por_categoria(periodo: str | None = None, session: AsyncSession = Depends(get_session)):
-    inicio, fim = resolve_periodo(periodo)
+async def grafico_por_categoria(
+    periodo: str | None = None,
+    inicio: date | None = None,
+    fim: date | None = None,
+    session: AsyncSession = Depends(get_session),
+):
+    inicio, fim = janela_periodo(periodo, inicio, fim)
     return await por_categoria(session, inicio=inicio, fim=fim)
 
 
 @router.get("/graficos/evolucao-categoria")
-async def grafico_evolucao_categoria(periodo: str | None = None, session: AsyncSession = Depends(get_session)):
+async def grafico_evolucao_categoria(
+    periodo: str | None = None,
+    inicio: date | None = None,
+    fim: date | None = None,
+    session: AsyncSession = Depends(get_session),
+):
     """Contrato: formato WIDE -- uma linha por periodo, uma chave por categoria.
 
         [{"periodo": "2026-10", "Transporte": 150.0, "Alimentacao": 80.0}]
@@ -120,7 +178,7 @@ async def grafico_evolucao_categoria(periodo: str | None = None, session: AsyncS
     cada chave != 'periodo'. Devolver o formato longo (uma linha por
     categoria/mes) faria aparecerem barras chamadas 'categoria_id' e 'total'.
     """
-    inicio, fim = resolve_periodo(periodo)
+    inicio, fim = janela_periodo(periodo, inicio, fim)
     linhas = await evolucao_categoria(session, inicio=inicio, fim=fim)
 
     por_periodo: dict[str, dict] = {}
@@ -134,8 +192,13 @@ async def grafico_evolucao_categoria(periodo: str | None = None, session: AsyncS
 
 
 @router.get("/graficos/top-fornecedores")
-async def grafico_top_fornecedores(periodo: str | None = None, session: AsyncSession = Depends(get_session)):
-    inicio, fim = resolve_periodo(periodo)
+async def grafico_top_fornecedores(
+    periodo: str | None = None,
+    inicio: date | None = None,
+    fim: date | None = None,
+    session: AsyncSession = Depends(get_session),
+):
+    inicio, fim = janela_periodo(periodo, inicio, fim)
     return await top_fornecedores(session, inicio=inicio, fim=fim)
 
 
