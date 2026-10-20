@@ -1,30 +1,47 @@
-# Proxy publico unico do Gestor Financeiro IA.
+# Proxy publico unico do Gestor Financeiro IA (porta 127.0.0.1:5556).
 #
 # Expoe SOMENTE:
-#   - /          -> frontend estatico (dashboard React, com fallback de SPA)
 #   - /auth/*    -> API (login/refresh do dashboard)
 #   - /api/*     -> API (dashboard autenticado por JWT)
+#   - /*         -> frontend estatico (React SPA; o Caddy do container frontend
+#                   ja faz try_files {path} /index.html)
 #
-# NUNCA expoe /service/* aqui de proposito -- esses endpoints sao so para o
-# Hermes (servidor MCP), que fala com 'api:8000' DIRETO dentro da rede interna
-# do compose, sem passar por este proxy. Nao adicione uma rota /service/* a
-# este arquivo.
+# /service/* e BLOQUEADO com 404 aqui de proposito: esses endpoints sao a
+# superficie das 12 tools MCP, autenticados apenas por SERVICE_TOKEN estatico.
+# O servidor MCP roda no HOST e fala com 127.0.0.1:8000 DIRETO (porta publicada
+# so em loopback no docker-compose), sem passar por este proxy.
 #
-# O frontend roda seu proprio Caddy (frontend/Caddyfile) que trata do fallback
-# SPA com try_files. Este proxy bloqueia /service/* EXPLICITAMENTE antes de
-# qualquer fallback, portanto nenhuma rota MCP sai do container.
+# O bloqueio tem de ser EXPLICITO: sem o bloco `handle /service/*`, a requisicao
+# cai no fallback `handle` e vai para o frontend, cujo try_files responde
+# index.html com HTTP 200 para QUALQUER caminho -- ou seja, /service/saldo
+# devolveria 200 em vez de 404 e a rota pareceria existir.
+#
+# Blocos `handle` sao mutuamente exclusivos e avaliados na ordem em que
+# aparecem; o `handle` sem matcher e o fallback e tem de ficar por ultimo.
 
 :80 {
-	# Bloqueio /service/* diretamente usando handle com fallback check
-	# Prioridade maxima para bloquear antes do fallback SPA
+	# --- Bloqueio da superficie MCP (tem de vir antes do fallback) ---
 	handle /service/* {
 		error 404
 	}
+
 	handle /service {
 		error 404
 	}
 
-	# /auth/* e /api/* vao para a API interna
+	# --- Diagnostico interno: nao e para a internet ---
+	# /health e /health/scheduler respondem sem auth de proposito (Docker
+	# healthcheck e o servidor MCP usam), mas /health/scheduler revela estado
+	# interno (jobs agendados, horarios). Acesso so pela loopback 127.0.0.1:8000.
+	handle /health {
+		error 404
+	}
+
+	handle /health/* {
+		error 404
+	}
+
+	# --- API interna (JWT de usuario) ---
 	handle /auth/* {
 		reverse_proxy api:8000
 	}
@@ -33,15 +50,18 @@
 		reverse_proxy api:8000
 	}
 
-	# Qualquer outra rota vai para o frontend (SPA)
+	# --- Fallback: dashboard React (SPA) ---
 	handle {
 		reverse_proxy frontend:80
 	}
 
-	# Headers de seguranca minimos
-	header X-Frame-Options SAMEORIGIN
-	header X-Content-Type-Options nosniff
-	header Referrer-Policy strict-origin-when-cross-origin
+	# Headers de seguranca minimos (aplicados a todas as respostas).
+	header {
+		X-Frame-Options SAMEORIGIN
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
 
 	encode gzip
 }

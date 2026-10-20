@@ -19,13 +19,29 @@ from __future__ import annotations
 import os
 from datetime import date
 from decimal import Decimal
+from pathlib import Path
 from typing import Any
 
 import httpx
 from dotenv import load_dotenv
 from mcp.server.fastmcp import FastMCP
 
-load_dotenv()
+# O .env ao lado deste arquivo e a FONTE DA VERDADE do SERVICE_TOKEN.
+#
+# Dois detalhes que ja custaram um debug inteiro (403 "Token de servico
+# invalido" em todas as 12 tools, com handshake e tools/list funcionando):
+#
+# 1. `load_dotenv()` sem argumento procura o .env subindo a partir do CWD. O
+#    Hermes inicia este processo com o CWD da SESSAO, nao o da pasta mcp-tools,
+#    entao o arquivo simplesmente nao era encontrado. Resolver o caminho a
+#    partir de __file__ torna isso independente de onde o processo e iniciado.
+#
+# 2. `override=False` (o default) faz o .env PERDER para qualquer variavel ja
+#    presente no ambiente. Bastava o shell que inicia o Hermes ter um
+#    SERVICE_TOKEN exportado (ex.: de uma rodada de pytest) para o MCP falar com
+#    a API usando o token errado e tomar 403 em tudo, sem nenhuma pista do
+#    motivo. O arquivo do projeto tem de vencer.
+load_dotenv(Path(__file__).resolve().parent / ".env", override=True)
 
 API_BASE_URL = os.environ.get("GESTOR_API_BASE_URL", "http://localhost:8000")
 SERVICE_TOKEN = os.environ.get("SERVICE_TOKEN")
@@ -41,13 +57,31 @@ mcp = FastMCP("gestor-financeiro")
 _client = httpx.Client(
     base_url=API_BASE_URL,
     headers={"Authorization": f"Bearer {SERVICE_TOKEN}"},
-    timeout=15.0,
+    timeout=30.0,
 )
 
 
 def _call(method: str, path: str, **kwargs: Any) -> Any:
     """Chamada HTTP fina com erro legível para o agente (nunca engole falha)."""
-    resp = _client.request(method, path, **kwargs)
+    try:
+        resp = _client.request(method, path, **kwargs)
+    except httpx.ConnectError as exc:
+        # Mensagem acionavel: sem isso o agente so via um traceback de socket e
+        # podia concluir "nao tem lancamento" quando na verdade a API esta fora.
+        raise RuntimeError(
+            f"API do Gestor Financeiro inacessivel em {API_BASE_URL} ({exc}). "
+            "Os containers provavelmente estao parados: rode "
+            "`docker compose up -d` na pasta do projeto. NUNCA responda com um "
+            "valor estimado enquanto a API estiver fora."
+        ) from exc
+
+    if resp.status_code in (401, 403):
+        raise RuntimeError(
+            f"API recusou o SERVICE_TOKEN ({resp.status_code}) em {method} {path}. "
+            "O valor em mcp-tools/.env precisa ser IDENTICO ao do .env da raiz "
+            "(que o container da API carrega). Confira tambem se nao existe um "
+            "SERVICE_TOKEN exportado no shell sobrescrevendo o arquivo."
+        )
     if resp.status_code >= 400:
         raise RuntimeError(
             f"API respondeu {resp.status_code} em {method} {path}: {resp.text}"

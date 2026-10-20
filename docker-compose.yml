@@ -66,7 +66,16 @@ services:
     ports:
       - "127.0.0.1:5556:80"
     volumes:
-      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      # Monta o DIRETORIO, nunca o arquivo solto. Bind mount de arquivo unico
+      # prende o container ao inode original: qualquer editor que reescreve o
+      # Caddyfile (write/patch/sed -i) cria um inode novo e o container segue
+      # lendo a versao ANTIGA para sempre -- inclusive em `caddy reload`, que
+      # relia o arquivo velho e dava "reload OK" sem aplicar nada. Era isso que
+      # fazia /service/* continuar respondendo 200 depois de o bloqueio ja estar
+      # escrito no disco. Montar o diretorio tambem evita o erro
+      # "error mounting caddy/Caddyfile: not a directory" quando o disco externo
+      # remonta e o compose cria um diretorio vazio no lugar do arquivo.
+      - ./caddy:/etc/caddy:ro
     networks:
       - gestor-fin-net
 
