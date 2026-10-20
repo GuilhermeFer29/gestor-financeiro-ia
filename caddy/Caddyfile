@@ -9,8 +9,22 @@
 # Hermes (servidor MCP), que fala com 'api:8000' DIRETO dentro da rede interna
 # do compose, sem passar por este proxy. Nao adicione uma rota /service/* a
 # este arquivo.
+#
+# O frontend roda seu proprio Caddy (frontend/Caddyfile) que trata do fallback
+# SPA com try_files. Este proxy bloqueia /service/* EXPLICITAMENTE antes de
+# qualquer fallback, portanto nenhuma rota MCP sai do container.
 
 :80 {
+	# Bloqueio /service/* diretamente usando handle com fallback check
+	# Prioridade maxima para bloquear antes do fallback SPA
+	handle /service/* {
+		error 404
+	}
+	handle /service {
+		error 404
+	}
+
+	# /auth/* e /api/* vao para a API interna
 	handle /auth/* {
 		reverse_proxy api:8000
 	}
@@ -19,9 +33,15 @@
 		reverse_proxy api:8000
 	}
 
+	# Qualquer outra rota vai para o frontend (SPA)
 	handle {
 		reverse_proxy frontend:80
 	}
+
+	# Headers de seguranca minimos
+	header X-Frame-Options SAMEORIGIN
+	header X-Content-Type-Options nosniff
+	header Referrer-Policy strict-origin-when-cross-origin
 
 	encode gzip
 }
