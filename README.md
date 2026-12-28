@@ -2,6 +2,8 @@
 
 Assistente financeiro para empresas pequenas (PJ). A pessoa manda uma mensagem ou a foto de uma nota no WhatsApp, a IA entende e lança. Um painel web mostra saldo, contas a vencer e gráficos.
 
+Este repositório tem a API, o painel e o servidor MCP. O agente que conversa no WhatsApp e lê as fotos é externo (uso o Hermes) e se conecta pelo MCP; qualquer agente compatível serve.
+
 **A regra que guia o projeto: a IA conversa e classifica, mas nunca faz conta.** Saldo, vencimento e duplicidade são sempre calculados pelo backend, com testes. Um modelo de linguagem pode errar uma soma, e em finanças um número errado custa caro.
 
 ![Painel com saldo, entradas, saídas, contas em atraso e gráficos](docs/painel.png)
@@ -26,14 +28,14 @@ Abra `http://localhost:5173` e entre com `demo@empresa.com` / `demo123`.
 
 ```mermaid
 flowchart LR
-    Z[WhatsApp] <--> A[Agente de IA]
+    Z[WhatsApp] <--> A[Agente de IA<br/>externo]
     A -- 12 ferramentas MCP --> M[Servidor MCP]
     M -- "/service/* com token de serviço" --> B[API FastAPI<br/>regras e cálculos]
     P[Painel React] -- "/api/* com login JWT" --> B
     B <--> D[(PostgreSQL)]
 ```
 
-O servidor MCP é uma camada fina: cada ferramenta é uma chamada HTTP, sem regra de negócio. Se a API estiver fora do ar, ele devolve um erro que instrui o agente a **não responder com valor estimado**.
+O servidor MCP é uma camada fina: cada ferramenta é uma chamada HTTP, sem regra de negócio. Se não conseguir falar com a API, ele devolve um erro que instrui o agente a **não responder com valor estimado**.
 
 | Ferramentas do agente | Para quê |
 |---|---|
@@ -48,7 +50,7 @@ O servidor MCP é uma camada fina: cada ferramenta é uma chamada HTTP, sem regr
 
 - **Situação calculada, nunca digitada.** Pago, pendente ou atrasado sai das datas de pagamento e vencimento. Ninguém grava "atrasado" à mão, nem o agente nem o painel.
 - **Duplicidade em duas etapas.** Primeiro pela chave da nota fiscal; depois por fornecedor, valor e data iguais.
-- **Classificação que aprende sem treinar modelo.** Cada correção vira uma regra por fornecedor, e a confiança sobe a cada confirmação, até o limite de 98%.
+- **Classificação que aprende sem treinar modelo.** Cada correção vira uma regra por fornecedor, e a confiança sobe a cada registro, até o limite de 98%.
 - **Duas autenticações que não se misturam.** O login do painel é recusado nas rotas do agente, e o token do agente é recusado nas rotas do painel.
 - **Rotas do agente fora da internet.** O proxy responde 404 para `/service/*`; só um processo na própria máquina chega até elas.
 
@@ -81,7 +83,7 @@ docker compose up -d --build
 docker exec -it gestor-fin-api python -m scripts.create_admin voce@empresa.com "sua-senha"
 ```
 
-O painel abre em `http://localhost:5556`. Para ligar um agente, copie `mcp-tools/.env.example` para `mcp-tools/.env`, use o mesmo `SERVICE_TOKEN` e registre `mcp-tools/server.py` como servidor MCP (stdio).
+O painel abre em `http://localhost:5556`. Para ligar um agente, instale `mcp-tools/requirements.txt`, copie `mcp-tools/.env.example` para `mcp-tools/.env`, use o mesmo `SERVICE_TOKEN` e registre `mcp-tools/server.py` como servidor MCP (stdio).
 
 Mais detalhes: [backend](backend/README.md) e [frontend](frontend/README.md).
 
