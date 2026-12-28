@@ -42,7 +42,7 @@ export default function LoginPage() {
         <form onSubmit={handleSubmit} className="space-y-4 rounded-xl border border-gray-200 bg-white p-6 shadow-sm dark:border-gray-800 dark:bg-gray-900">
           {USE_MOCKS && (
             <div className="rounded-lg bg-sky-50 px-3 py-2 text-xs text-sky-700 dark:bg-sky-950/40 dark:text-sky-300">
-              Modo demo: use <strong>demo@empresa.com</strong> / <strong>demo123</strong>
+              O acesso de demonstração já está preenchido. É só clicar em <strong>Entrar</strong>.
             </div>
           )}
 

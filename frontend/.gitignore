@@ -4,6 +4,9 @@ node_modules
 # build output
 dist
 dist-ssr
+dist-demo
+.firebase
+firebase-debug.log
 *.local
 
 # env (segredos reais nunca versionados; .env.example e .env.development sao seguros e versionados)

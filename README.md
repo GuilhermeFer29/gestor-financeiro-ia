@@ -12,9 +12,11 @@ Este repositório tem a API, o painel e o servidor MCP. O agente que conversa no
 
 <sub>Telas do modo demonstração, com dados fictícios.</sub>
 
-## Veja funcionando em 1 minuto
+## Veja funcionando
 
-O painel roda inteiro no navegador, sem banco nem servidor, com dados fictícios:
+**[Abra a demonstração](https://gestor-financeiro-demo.web.app)**: o acesso já vem preenchido, é só clicar em Entrar. Ela roda inteira no navegador, sem banco nem servidor, com dados fictícios.
+
+Para rodar na sua máquina:
 
 ```bash
 cd frontend
@@ -67,7 +69,7 @@ O servidor MCP é uma camada fina: cada ferramenta é uma chamada HTTP, sem regr
 ## Testes
 
 - **Backend: 110 testes** com pytest, contra um PostgreSQL de verdade. Cobrem saldo, situação, duplicidade, classificação, migrações, tarefas agendadas e a separação das autenticações.
-- **Frontend: 3 testes** de fumaça com Vitest. É a parte que mais precisa crescer.
+- **Frontend: 4 testes** de fumaça com Vitest. É a parte que mais precisa crescer.
 
 ```bash
 cd frontend && npm test
@@ -84,6 +86,8 @@ docker exec -it gestor-fin-api python -m scripts.create_admin voce@empresa.com "
 ```
 
 O painel abre em `http://localhost:5556`. Para ligar um agente, instale `mcp-tools/requirements.txt`, copie `mcp-tools/.env.example` para `mcp-tools/.env`, use o mesmo `SERVICE_TOKEN` e registre `mcp-tools/server.py` como servidor MCP (stdio).
+
+Para publicar a demonstração: `npm run build:demo` e `npx firebase-tools deploy --only hosting`, dentro de `frontend/`.
 
 Mais detalhes: [backend](backend/README.md) e [frontend](frontend/README.md).
 

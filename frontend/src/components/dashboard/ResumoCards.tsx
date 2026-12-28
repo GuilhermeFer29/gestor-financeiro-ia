@@ -33,7 +33,7 @@ export function ResumoCards({ filtros }: { filtros: DashboardFiltros }) {
 
   if (isLoading) {
     return (
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-7">
         {Array.from({ length: 7 }).map((_, i) => <SkeletonCard key={i} />)}
       </div>
     )
@@ -62,14 +62,14 @@ export function ResumoCards({ filtros }: { filtros: DashboardFiltros }) {
   ]
 
   return (
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7">
+    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-7">
       {cards.map((card) => (
         <div key={card.label} className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-800 dark:bg-gray-900">
           <div className="mb-1 flex items-center gap-1.5 text-xs font-medium text-gray-500 dark:text-gray-400">
             <span>{card.icon}</span>
             <span className="truncate">{card.label}</span>
           </div>
-          <p className={clsx('text-lg font-semibold tabular-nums', TONE_CLASSES[card.tone ?? 'default'])}>{card.valor}</p>
+          <p className={clsx('whitespace-nowrap text-lg font-semibold tabular-nums', TONE_CLASSES[card.tone ?? 'default'])}>{card.valor}</p>
         </div>
       ))}
 
@@ -91,7 +91,7 @@ export function ResumoCards({ filtros }: { filtros: DashboardFiltros }) {
           <span>{data.atrasado_qtd > 0 ? '🚨' : '✅'}</span>
           <span className="truncate">Em atraso</span>
         </div>
-        <p className={clsx('text-lg font-semibold tabular-nums', data.atrasado_qtd > 0 ? 'text-red-700 dark:text-red-300' : 'text-gray-900 dark:text-gray-100')}>
+        <p className={clsx('whitespace-nowrap text-lg font-semibold tabular-nums', data.atrasado_qtd > 0 ? 'text-red-700 dark:text-red-300' : 'text-gray-900 dark:text-gray-100')}>
           {formatCurrency(data.atrasado_valor)}
         </p>
         {data.atrasado_qtd > 0 && (

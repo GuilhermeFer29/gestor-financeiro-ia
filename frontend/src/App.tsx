@@ -4,6 +4,8 @@ import { useThemeStore } from '@/stores/themeStore'
 import { useAuthStore } from '@/stores/authStore'
 import { RequireAuth } from '@/routes/RequireAuth'
 import { AppLayout } from '@/components/layout/AppLayout'
+import { DemoBanner } from '@/components/layout/DemoBanner'
+import { USE_MOCKS } from '@/api/env'
 import { ToastHost } from '@/components/ui/Toast'
 import LoginPage from '@/pages/LoginPage'
 import DashboardPage from '@/pages/DashboardPage'
@@ -26,6 +28,7 @@ export default function App() {
 
   return (
     <BrowserRouter>
+      {USE_MOCKS && <DemoBanner />}
       <ToastHost />
       <Routes>
         {/* Rota publica */}
