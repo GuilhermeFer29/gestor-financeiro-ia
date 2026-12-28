@@ -298,8 +298,9 @@ function transacoesFiltradasParaDashboard(filtros: DashboardFiltros): Transacao[
 
 export async function getResumoMock(filtros: DashboardFiltros): Promise<DashboardResumo> {
   const periodo = transacoesFiltradasParaDashboard(filtros)
-  const entradas = periodo.filter((t) => t.tipo === 'entrada' && t.status === 'pago').reduce((s, t) => s + t.valor, 0)
-  const saidas = periodo.filter((t) => t.tipo === 'saida' && t.status === 'pago').reduce((s, t) => s + t.valor, 0)
+  // Mesmo criterio do backend (resumo_periodo) e do grafico: competencia no periodo, pago ou nao.
+  const entradas = periodo.filter((t) => t.tipo === 'entrada').reduce((s, t) => s + t.valor, 0)
+  const saidas = periodo.filter((t) => t.tipo === 'saida').reduce((s, t) => s + t.valor, 0)
 
   const todasPagas = transacoesDb.filter((t) => t.status === 'pago')
   const saldoAtual = todasPagas.reduce((s, t) => s + (t.tipo === 'entrada' ? t.valor : -t.valor), 0)

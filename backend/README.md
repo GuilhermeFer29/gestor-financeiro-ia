@@ -28,7 +28,7 @@ backend/
     scheduler.py     # APScheduler (jobs deterministicos)
     main.py          # monta app + routers + lifespan
   alembic/           # migrations (schema inicial + seed de categorias)
-  tests/             # pytest (75 testes)
+  tests/             # pytest (110 testes)
   scripts/
     create_admin.py  # bootstrap do 1o usuario do dashboard
   Dockerfile         # multi-stage, imagem final enxuta
