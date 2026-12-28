@@ -78,20 +78,22 @@ function categoriaDe(id: number): Categoria {
 
 /** Gera um "anexo" offline e autocontido (data URI) para simular o botao
  * "ver anexo" sem depender de um servidor de arquivos real. */
-function buildReceiptDataUrl(t: { descricao: string; valor: number; fornecedor: string; data: string }): string {
+function buildReceiptUrl(t: { descricao: string; valor: number; fornecedor: string; data: string }): string {
   const html = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Comprovante</title>
 <style>body{font-family:ui-sans-serif,system-ui,sans-serif;background:#f8fafc;padding:32px;color:#0f172a}
 .card{max-width:420px;margin:0 auto;background:#fff;border-radius:12px;padding:24px;box-shadow:0 1px 3px rgba(0,0,0,.1)}
 h1{font-size:16px;color:#64748b;margin:0 0 16px}
 .valor{font-size:28px;font-weight:700;margin:8px 0 20px}
 .linha{display:flex;justify-content:space-between;padding:8px 0;border-top:1px solid #e2e8f0;font-size:14px}
-</style></head><body><div class="card"><h1>Comprovante (simulado · ambiente de desenvolvimento)</h1>
+</style></head><body><div class="card"><h1>Comprovante fictício da demonstração</h1>
 <div class="valor">${new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(t.valor)}</div>
 <div class="linha"><span>Descrição</span><strong>${t.descricao}</strong></div>
 <div class="linha"><span>Contraparte</span><strong>${t.fornecedor}</strong></div>
 <div class="linha"><span>Data</span><strong>${t.data}</strong></div>
 </div></body></html>`
-  return `data:text/html;charset=utf-8,${encodeURIComponent(html)}`
+  // Navegadores bloqueiam abrir 'data:' em outra aba; 'blob:' funciona. O jsdom dos testes nao tem blob.
+  if (typeof URL.createObjectURL !== 'function') return `data:text/html;charset=utf-8,${encodeURIComponent(html)}`
+  return URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' }))
 }
 
 function gerarTransacoes(qtd: number): Transacao[] {
@@ -143,7 +145,7 @@ function gerarTransacoes(qtd: number): Transacao[] {
       data_pagamento: dataPagamento,
       vencimento: toISODate(dataVencimento),
       anexo_url: temAnexo
-        ? buildReceiptDataUrl({ descricao, valor, fornecedor, data: toISODate(dataVencimento) })
+        ? buildReceiptUrl({ descricao, valor, fornecedor, data: toISODate(dataVencimento) })
         : null,
       observacao: temObservacao ? 'Classificado automaticamente pelo agente via WhatsApp.' : null,
       criado_em: new Date(dataCompetencia.getTime() + 1000 * 60 * randInt(1, 500)).toISOString(),
